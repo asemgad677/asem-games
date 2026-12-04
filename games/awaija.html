@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>عويجه الطيّار</title>
+<style>
+html,body{margin:0;height:100%;background:#14213d;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:sans-serif}
+canvas{display:block;width:100vw;height:100vh}
+</style></head><body><canvas id="c"></canvas>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H;function rs(){W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio}
+addEventListener('resize',rs);rs();
+const U=()=>H/700; // unit scale
+let state='menu',score=0,best=+localStorage.getItem('awaija_best')||0,t=0;
+let cat,pipes,clouds=[],stars=[],coins,spawn;
+for(let i=0;i<6;i++)clouds.push({x:Math.random(),y:Math.random()*.5,s:.6+Math.random()});
+function reset(){cat={x:.28,y:.45,v:0,r:0};pipes=[];coins=[];spawn=0;score=0}
+reset();
+function flap(){if(state==='menu'){state='play';reset();cat.v=-9.5;beep(520)}
+ else if(state==='play'){cat.v=-9.5;beep(520)}
+ else if(state==='over'&&t>25){state='menu';reset()}}
+addEventListener('pointerdown',e=>{e.preventDefault();flap()});
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp')flap()});
+let ac;function beep(f,d=.08){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function die(){state='over';t=0;beep(160,.3);if(score>best){best=score;localStorage.setItem('awaija_best',best)}}
+function drawCat(x,y,rot,wing){const u=U();ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(u,u);
+ ctx.fillStyle='#f4a261';ctx.beginPath();ctx.ellipse(0,0,30,26,0,0,7);ctx.fill();
+ ctx.beginPath();ctx.moveTo(-24,-14);ctx.lineTo(-18,-40);ctx.lineTo(-5,-22);ctx.fill();
+ ctx.beginPath();ctx.moveTo(24,-14);ctx.lineTo(18,-40);ctx.lineTo(5,-22);ctx.fill();
+ ctx.fillStyle='#e76f51';ctx.beginPath();ctx.ellipse(-32,6,14,6,-.5+wing*.3,0,7);ctx.fill();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-10,-6,8,0,7);ctx.arc(10,-6,8,0,7);ctx.fill();
+ ctx.fillStyle='#000';ctx.beginPath();ctx.arc(-8,-6,4,0,7);ctx.arc(12,-6,4,0,7);ctx.fill();
+ ctx.fillStyle='#e63946';ctx.beginPath();ctx.moveTo(-4,6);ctx.lineTo(4,6);ctx.lineTo(0,11);ctx.fill();
+ ctx.strokeStyle='#000';ctx.lineWidth=1.5;ctx.beginPath();for(const s of[-1,1]){ctx.moveTo(s*8,9);ctx.lineTo(s*26,5);ctx.moveTo(s*8,11);ctx.lineTo(s*26,14)}ctx.stroke();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,28,32,8+wing*3,0,0,7);ctx.fill();
+ ctx.restore()}
+function text(s,x,y,size,col='#fff',al='center'){ctx.fillStyle=col;ctx.font='bold '+size*U()+'px sans-serif';ctx.textAlign=al;ctx.direction='rtl';ctx.fillText(s,x,y)}
+function loop(){requestAnimationFrame(loop);t++;const u=U();
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1d3557');g.addColorStop(1,'#a8dadc');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='rgba(255,255,255,.3)';
+ for(const c of clouds){if(state==='play')c.x-=.0008*c.s;if(c.x<-.2)c.x=1.2;const cx=c.x*W,cy=c.y*H;ctx.beginPath();ctx.arc(cx,cy,28*u*c.s,0,7);ctx.arc(cx+30*u*c.s,cy+6*u,22*u*c.s,0,7);ctx.arc(cx-30*u*c.s,cy+6*u,22*u*c.s,0,7);ctx.fill()}
+ const gap=210*u,pw=70*u,speed=3.2*u+Math.min(score,30)*.06*u;
+ if(state==='play'){
+  cat.v+=.5;cat.y+=cat.v*u/H;cat.r=Math.max(-.5,Math.min(1,cat.v/14));
+  spawn--;if(spawn<=0){spawn=Math.max(70,105-score);pipes.push({x:W+pw,gy:(.2+Math.random()*.55)*H,done:false})}
+  for(const p of pipes){p.x-=speed;
+   const cx=cat.x*W,cy=cat.y*H,r=24*u;
+   if(cx+r>p.x&&cx-r<p.x+pw&&(cy-r<p.gy-gap/2||cy+r>p.gy+gap/2))die();
+   if(!p.done&&p.x+pw<cx){p.done=true;score++;beep(880,.05)}}
+  pipes=pipes.filter(p=>p.x>-pw*2);
+  if(cat.y*H>H-40*u||cat.y<-.05)die();
+ }
+ for(const p of pipes){ctx.fillStyle='#2a9d8f';ctx.fillRect(p.x,0,pw,p.gy-gap/2);ctx.fillRect(p.x,p.gy+gap/2,pw,H);
+  ctx.fillStyle='#1f7a70';ctx.fillRect(p.x-6*u,p.gy-gap/2-24*u,pw+12*u,24*u);ctx.fillRect(p.x-6*u,p.gy+gap/2,pw+12*u,24*u)}
+ ctx.fillStyle='#6b4423';ctx.fillRect(0,H-40*u,W,40*u);ctx.fillStyle='#4caf50';ctx.fillRect(0,H-40*u,W,10*u);
+ const by=state==='menu'?cat.y*H+Math.sin(t/12)*10*u:cat.y*H;
+ drawCat(cat.x*W,Math.min(by,H-62*u),state==='over'?1.2:cat.r,Math.sin(t/4));
+ if(state!=='menu')text(score,W/2,110*u,70);
+ if(state==='menu'){text('عويجه الطيّار',W/2,H*.2,56,'#ffd166');text('خلّي عويجه يعدّي من بين الأنابيب',W/2,H*.2+50*u,24);text('المس الشاشة عشان يطير',W/2,H*.62,28,'#fff');text('أعلى نتيجة: '+best,W/2,H*.62+44*u,24,'#ffd166')}
+ if(state==='over'){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,W,H);text('خسرت!',W/2,H*.35,60,'#ff6b6b');text('النتيجة: '+score,W/2,H*.35+60*u,34);text('أعلى نتيجة: '+best,W/2,H*.35+104*u,28,'#ffd166');text('المس الشاشة للعب تاني',W/2,H*.35+170*u,26)}
+}
+loop();
+</script></body></html>

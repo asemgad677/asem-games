@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>حزّورة</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:linear-gradient(160deg,#3a1c71,#d76d77 60%,#ffaf7b);font-family:sans-serif;color:#fff;overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{height:100%;display:flex;flex-direction:column;padding:18px;max-width:600px;margin:0 auto}
+.top{display:flex;justify-content:space-between;font-size:20px;font-weight:bold;min-height:30px}
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:16px}
+h1{font-size:46px;margin:0;color:#ffd166}
+.q{font-size:26px;font-weight:bold;line-height:1.5;background:rgba(0,0,0,.28);border-radius:18px;padding:22px 16px;width:100%}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
+button{font:inherit;font-size:22px;font-weight:bold;border:0;border-radius:16px;padding:16px 8px;background:#fff;color:#3a1c71;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+button:active{transform:translateY(3px);box-shadow:none}
+button.ok{background:#2ecc71;color:#fff}button.bad{background:#e74c3c;color:#fff}button.off{opacity:.25}
+.big{background:#ffd166;color:#3a1c71;font-size:28px;padding:16px 40px}
+.small{font-size:18px;padding:10px 18px;background:rgba(255,255,255,.85)}
+.msg{font-size:22px;min-height:30px;font-weight:bold}
+</style></head><body><div id="app"></div>
+<script>
+const R=[
+["له رقبة وملوش راس. إيه هو؟","القزازة",["الكرسي","الباب","الكوباية"]],
+["بيمشي من غير رجلين وبيبكي من غير عينين. إيه هو؟","السحاب",["الراديو","القطر","الدخان"]],
+["إيه اللي بيكتب ومبيقرأش؟","القلم",["الكتاب","الكراسة","الممحاة"]],
+["إيه اللي كل ما تاخد منه يكبر؟","الحفرة",["الشنطة","البالونة","الكيس"]],
+["بيتكلم كل اللغات من غير ما يتعلمها. إيه هو؟","الصدى",["الببغاء","المترجم","التليفزيون"]],
+["له أسنان ومبيعضّش. إيه هو؟","المشط",["القط","الباب","الحذاء"]],
+["إيه اللي كل ما يبل بيبقى أنشف؟","الفوطة",["الصابونة","الإسفنجة","الورقة"]],
+["له عين واحدة ومبيشوفش. إيه هو؟","الإبرة",["الدبوس","الكاميرا","المسمار"]],
+["بيدور حوالين البيت ومبيتحركش. إيه هو؟","السور",["الكلب","الشارع","الساعة"]],
+["شيء لما تنطق اسمه بيختفي. إيه هو؟","الصمت",["الضوء","الصدى","الهواء"]],
+["بيجري ومبيمشيش. إيه هو؟","المية",["العربية","الساعة","الكلب"]],
+["بيسمع من غير ودان وبيتكلم من غير لسان. إيه هو؟","التليفون",["الباب","الحيطة","الشجرة"]],
+["بيتبعك في أي مكان بس مبتلمسوش. إيه هو؟","الضل",["الكلب","الصاحب","الحذاء"]],
+["بتمسكه من غير ما تلمسه. إيه هو؟","البرد",["الكورة","الهوا","الشنطة"]],
+["بيت من غير أبواب ولا شبابيك. إيه هو؟","البيضة",["الخيمة","العلبة","الدولاب"]],
+["بيشوف الدنيا كلها ومبيشوفش نفسه. إيه هو؟","العين",["القمر","المراية","الكاميرا"]],
+["بينور للناس وهو بيدوب. إيه هو؟","الشمعة",["القمر","اللمبة","النجمة"]],
+["له ضهر ورجلين ومبيمشيش. إيه هو؟","الكرسي",["الحمار","السرير","الجمل"]],
+["بيصحيك وانت بتكرهه. إيه هو؟","المنبه",["الحلم","الجار","الشمس"]],
+["بيمشي على بطنه. إيه هو؟","التعبان",["الحمار","الفيل","الأسد"]],
+["حيوان رقبته أطول رقبة في الدنيا. إيه هو؟","الزرافة",["الفيل","الجمل","الحصان"]],
+["بيطير من غير جناحات. إيه هو؟","الوقت",["الطيارة","الورقة","العصفورة"]],
+["بينضف غيره وهو بيتوسخ. إيه هو؟","الصابونة",["الفوطة","المية","الإسفنجة"]],
+["حاجة موجودة في كل بيت، من غير سلك، وكلنا بندوّر على شبكتها. إيه هي؟","الواي فاي",["الغسالة","الثلاجة","المروحة"]],
+["أطول نهر في مصر. إيه هو؟","النيل",["الفرات","الأمازون","الدانوب"]],
+["كل ما تقراه بتعرف أكتر، ومعاه ورق وحروف. إيه هو؟","الكتاب",["التليفزيون","الشنطة","القلم"]],
+["له أربع رجلين ومبيمشيش وبناكل عليه. إيه هو؟","الترابيزة",["الحصان","الكلب","القطة"]],
+["بتاكل وتكبر، بس لو شربت مية تموت. إيه هي؟","النار",["القطة","الشجرة","السمكة"]],
+["له وش وضهر وملوش راس. إيه هو؟","العملة",["الحمار","الجمل","الدولاب"]]
+];
+let st='menu',lives,score,streak,hints,qi,order,cur,answered,best=+localStorage.getItem('riddle_best')||0,locked=false;
+const app=document.getElementById('app');
+function sh(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function hearts(){let h='';for(let i=0;i<3;i++)h+='<span style="color:'+(i<lives?'#ff4d6d':'rgba(0,0,0,.35)')+'">♥</span> ';return h}
+function menu(){st='menu';app.innerHTML=`<div class="center"><div style="font-size:90px;color:#ffd166;font-weight:bold">؟</div><h1>حزّورة</h1><div class="msg">ألغاز وحزّورات بالمصري. جاوب صح وخلّي قلوبك سليمة</div><button class="big" id="go">يلا نلعب</button><div class="msg">أعلى نتيجة: ${best}</div></div>`;document.getElementById('go').onclick=start}
+function start(){lives=3;score=0;streak=0;hints=3;qi=0;order=sh(R.map((_,i)=>i));answered=0;next()}
+function next(){if(qi>=order.length){return over(true)}st='q';locked=false;cur=R[order[qi]];
+ const opts=sh([cur[1],...cur[2]]);
+ app.innerHTML=`<div class="top"><span id="lv">${hearts()}</span><span id="sc">★ ${score}</span></div>
+ <div class="center"><div class="q" id="q">${cur[0]}</div><div class="opts" id="opts">${opts.map(o=>`<button data-a="${o}">${o}</button>`).join('')}</div><div class="msg" id="msg"></div><button class="small" id="hint">تلميح (${hints})</button></div>`;
+ document.querySelectorAll('#opts button').forEach(b=>b.onclick=()=>pickAns(b));
+ document.getElementById('hint').onclick=useHint}
+function useHint(){if(st!=='q'||locked||hints<=0)return;hints--;document.getElementById('hint').textContent='تلميح ('+hints+')';
+ const wrong=[...document.querySelectorAll('#opts button')].filter(b=>b.dataset.a!==cur[1]&&!b.classList.contains('off'));sh(wrong).slice(0,2).forEach(b=>{b.classList.add('off');b.disabled=true})}
+function pickAns(b){if(locked)return;locked=true;const ok=b.dataset.a===cur[1];
+ document.querySelectorAll('#opts button').forEach(x=>{if(x.dataset.a===cur[1])x.classList.add('ok')});
+ if(ok){streak++;score+=10+Math.min(streak-1,5)*2;document.getElementById('msg').textContent=streak>1?'برافو! '+streak+' ورا بعض':'برافو!'}
+ else{b.classList.add('bad');streak=0;lives--;document.getElementById('msg').textContent='الإجابة: '+cur[1]}
+ document.getElementById('lv').innerHTML=hearts();document.getElementById('sc').textContent='★ '+score;
+ qi++;setTimeout(()=>{if(lives<=0)over(false);else next()},1300)}
+function over(won){st='over';if(score>best){best=score;localStorage.setItem('riddle_best',best)}
+ app.innerHTML=`<div class="center"><h1>${won?'خلّصت كل الحزّورات!':'القلوب خلصت'}</h1><div class="q">النتيجة: ${score}<br>أعلى نتيجة: ${best}</div><button class="big" id="again">العب تاني</button></div>`;
+ document.getElementById('again').onclick=start}
+menu();
+</script></body></html>
