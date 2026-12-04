@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>لعبة الرماية</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #101418;
+        --panel: #1a2129;
+        --panel-2: #232d38;
+        --line: #33404e;
+        --ink: #f2f5f7;
+        --muted: #9fb0bf;
+        --accent: #f5a524;
+        --accent-ink: #1a1206;
+        --good: #3ecf6e;
+        --bad: #ef4444;
+        --gold: #ffd23e;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #e8e4da;
+          --panel: #f7f4ec;
+          --panel-2: #efe9dc;
+          --line: #cfc6b2;
+          --ink: #1c1a14;
+          --muted: #6b6455;
+          --accent: #d97706;
+          --accent-ink: #ffffff;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: "Cairo", system-ui, "Segoe UI", Tahoma, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        font-family: inherit;
+        min-height: 44px;
+        cursor: pointer;
+        border: none;
+        border-radius: 10px;
+        font-weight: 800;
+      }
+
+      /* ---------- HUD ---------- */
+      .hud {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px 10px;
+        background: var(--panel);
+        border-bottom: 2px solid var(--line);
+        flex-wrap: wrap;
+        z-index: 5;
+      }
+      .hud .cell {
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 4px 12px;
+        min-width: 76px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .hud .cell .lbl { font-size: 11px; color: var(--muted); font-weight: 700; line-height: 1.2; }
+      .hud .cell .val { font-size: 20px; font-weight: 900; line-height: 1.25; font-variant-numeric: tabular-nums; }
+      .hud .cell .val.warn { color: var(--bad); }
+      .hud .grow { flex: 1 1 auto; min-width: 130px; text-align: right; }
+      .hud .grow .val { font-size: 16px; }
+      .progress {
+        height: 8px;
+        background: var(--bg);
+        border-radius: 99px;
+        overflow: hidden;
+        margin-top: 4px;
+        border: 1px solid var(--line);
+      }
+      .progress > div {
+        height: 100%;
+        width: 0%;
+        background: var(--accent);
+        transition: width .25s ease;
+      }
+      .hud .actions { display: flex; gap: 8px; align-items: stretch; }
+      .icon-btn {
+        width: 48px;
+        min-height: 48px;
+        background: var(--panel-2);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        font-size: 20px;
+        display: grid;
+        place-items: center;
+        padding: 0;
+      }
+      .icon-btn:active { transform: scale(.94); }
+      #comboVal.on { color: var(--accent); }
+
+      /* ---------- Arena ---------- */
+      .arena-wrap {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: none;
+        background: #141a20;
+      }
+      .flash-red {
+        position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(ellipse at center, transparent 55%, rgba(239,68,68,.45) 100%);
+        opacity: 0; transition: opacity .12s;
+      }
+      .flash-red.show { opacity: 1; }
+
+      /* ---------- Bottom bar ---------- */
+      .bottombar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 10px;
+        background: var(--panel);
+        border-top: 2px solid var(--line);
+        z-index: 5;
+      }
+      .ammo {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        padding: 0 4px;
+      }
+      .bullet {
+        width: 11px; height: 26px;
+        border-radius: 5px 5px 3px 3px;
+        background: var(--accent);
+        border: 1px solid rgba(0,0,0,.35);
+      }
+      .bullet.spent { background: transparent; border-color: var(--line); }
+      .reload-btn {
+        flex: 1 1 auto;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-size: 18px;
+        padding: 10px 16px;
+      }
+      .reload-btn:disabled { opacity: .55; cursor: default; }
+      .reload-btn:active:not(:disabled) { transform: scale(.98); }
+      .pause-btn {
+        background: var(--panel-2);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        font-size: 17px;
+        padding: 10px 18px;
+      }
+
+      /* ---------- Overlays ---------- */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(8, 11, 14, .82);
+        backdrop-filter: blur(3px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 10;
+        overflow-y: auto;
+      }
+      .overlay.hidden { display: none; }
+      .card {
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        max-width: 520px;
+        width: 100%;
+        padding: 24px 22px;
+        text-align: center;
+        box-shadow: 0 18px 50px rgba(0,0,0,.45);
+        margin: auto;
+      }
+      .card h1 { margin: 0 0 4px; font-size: 34px; font-weight: 900; }
+      .card h2 { margin: 0 0 6px; font-size: 26px; font-weight: 900; }
+      .card p { margin: 6px 0; color: var(--muted); font-weight: 600; line-height: 1.7; }
+      .card .big-emoji { font-size: 52px; line-height: 1; margin-bottom: 6px; }
+      .stars { font-size: 40px; letter-spacing: 6px; margin: 6px 0 2px; color: var(--gold); text-shadow: 0 2px 10px rgba(0,0,0,.4); }
+      .stars .off { color: var(--line); text-shadow: none; }
+      .stat-row {
+        display: flex; gap: 8px; margin: 14px 0 4px;
+      }
+      .stat-row .stat {
+        flex: 1;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 4px;
+      }
+      .stat-row .stat .n { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+      .stat-row .stat .t { font-size: 12px; color: var(--muted); font-weight: 700; }
+      .btn-primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-size: 19px;
+        padding: 12px 26px;
+        width: 100%;
+        margin-top: 14px;
+      }
+      .btn-primary:active { transform: scale(.98); }
+      .btn-ghost {
+        background: transparent;
+        color: var(--ink);
+        border: 1px solid var(--line);
+        font-size: 16px;
+        padding: 10px 22px;
+        width: 100%;
+        margin-top: 10px;
+      }
+      .missions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 14px;
+        text-align: right;
+      }
+      @media (max-width: 430px) { .missions { grid-template-columns: 1fr; } }
+      .mission-btn {
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        border-radius: 12px;
+        padding: 10px 12px;
+        text-align: right;
+        min-height: 64px;
+      }
+      .mission-btn .mt { font-size: 16px; font-weight: 900; display: block; }
+      .mission-btn .md { font-size: 12.5px; color: var(--muted); font-weight: 600; display: block; margin-top: 2px; line-height: 1.5; }
+      .mission-btn .mstars { color: var(--gold); font-size: 14px; letter-spacing: 2px; }
+      .mission-btn .mstars .off { color: var(--line); }
+      .mission-btn.locked { opacity: .45; cursor: not-allowed; }
+      .mission-btn:not(.locked):active { transform: scale(.98); }
+      .howto {
+        text-align: right;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-top: 14px;
+        font-size: 14.5px;
+        line-height: 2;
+        font-weight: 600;
+      }
+      .howto b { color: var(--accent); }
+      .legend-dot {
+        display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+        vertical-align: -2px; margin-left: 6px; border: 2px solid rgba(0,0,0,.25);
+      }
+      .total-line { font-size: 15px; font-weight: 800; margin-top: 10px; }
+      .total-line span { color: var(--accent); font-variant-numeric: tabular-nums; }
+      .coin-val { color: var(--gold) !important; }
+      .coin-line {
+        display: inline-flex; align-items: center; gap: 6px;
+        background: var(--panel-2); border: 1px solid var(--line);
+        border-radius: 99px; padding: 6px 16px; margin-top: 12px;
+        font-size: 17px; font-weight: 900;
+      }
+      .coin-line .amt { color: var(--gold); font-variant-numeric: tabular-nums; }
+      .btn-shop {
+        background: #b8860b; color: #fff8dc; font-size: 17px;
+        padding: 11px 22px; width: 100%; margin-top: 10px;
+        border: 1px solid #8a6508;
+      }
+      .btn-shop:active { transform: scale(.98); }
+      .earn-line { font-size: 15px; font-weight: 800; margin-top: 8px; color: var(--gold); }
+      /* ---------- Shop ---------- */
+      .shop-card { max-width: 560px; text-align: right; }
+      .shop-card h2 { text-align: center; }
+      .shop-card .shop-sub { text-align: center; }
+      .shop-balance {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        background: var(--panel-2); border: 1px solid var(--line);
+        border-radius: 12px; padding: 10px; margin: 12px 0 4px;
+        font-size: 19px; font-weight: 900;
+      }
+      .shop-balance .amt { color: var(--gold); font-variant-numeric: tabular-nums; font-size: 22px; }
+      .shop-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+      .shop-item {
+        background: var(--panel-2); border: 1px solid var(--line);
+        border-radius: 12px; padding: 12px 14px;
+        display: flex; gap: 12px; align-items: center;
+      }
+      .shop-item .ic { font-size: 30px; line-height: 1; flex: 0 0 auto; width: 44px; text-align: center; }
+      .shop-item .info { flex: 1 1 auto; min-width: 0; }
+      .shop-item .nm { font-size: 16px; font-weight: 900; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .shop-item .ds { font-size: 13px; color: var(--muted); font-weight: 600; line-height: 1.6; margin-top: 2px; }
+      .shop-item .lv { font-size: 12px; font-weight: 800; color: var(--accent); letter-spacing: 1px; }
+      .shop-item .lv .off { color: var(--line); }
+      .buy-btn {
+        flex: 0 0 auto; min-width: 92px; padding: 10px 12px;
+        background: var(--accent); color: var(--accent-ink); font-size: 15px;
+      }
+      .buy-btn:disabled { opacity: .45; cursor: not-allowed; background: var(--panel); color: var(--muted); border: 1px solid var(--line); }
+      .buy-btn.owned { background: var(--good); color: #06280f; }
+      .buy-btn.equip { background: var(--panel); color: var(--ink); border: 1px solid var(--accent); }
+      .shop-note { font-size: 12.5px; color: var(--muted); text-align: center; margin-top: 12px; line-height: 1.7; font-weight: 600; }
+      .shop-sec { font-size: 17px; font-weight: 900; margin: 18px 0 4px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+      .shop-sec:first-of-type { margin-top: 8px; }
+      .swatches { display: inline-flex; gap: 4px; vertical-align: middle; margin-right: 6px; }
+      .swatches i { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 2px solid rgba(255,255,255,.35); }
+      .equip-line { font-size: 13.5px; font-weight: 700; color: var(--muted); margin-top: 8px; }
+      .equip-line b { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+
+    <!-- HUD -->
+    <div class="hud">
+      <div class="cell grow">
+        <div class="lbl" id="missionLbl">المهمة</div>
+        <div class="val" id="missionName">—</div>
+        <div class="progress"><div id="goalBar"></div></div>
+      </div>
+      <div class="cell">
+        <div class="lbl">الأهداف</div>
+        <div class="val"><span id="hitsVal">0</span>/<span id="goalVal">0</span></div>
+      </div>
+      <div class="cell">
+        <div class="lbl">الوقت</div>
+        <div class="val" id="timeVal">0</div>
+      </div>
+      <div class="cell">
+        <div class="lbl">النقاط</div>
+        <div class="val" id="scoreVal">0</div>
+      </div>
+      <div class="cell">
+        <div class="lbl">🪙 كوينز</div>
+        <div class="val coin-val" id="coinsVal">0</div>
+      </div>
+      <div class="cell">
+        <div class="lbl">كومبو</div>
+        <div class="val" id="comboVal">×1</div>
+      </div>
+      <div class="actions">
+        <button class="icon-btn" id="soundBtn" title="الصوت" aria-label="تشغيل أو كتم الصوت">🔊</button>
+      </div>
+    </div>
+
+    <!-- Arena -->
+    <div class="arena-wrap" id="arenaWrap">
+      <canvas id="game"></canvas>
+      <div class="flash-red" id="flashRed"></div>
+
+      <!-- Menu overlay -->
+      <div class="overlay" id="menuOverlay">
+        <div class="card">
+          <div class="big-emoji">🎯</div>
+          <h1>لعبة الرماية</h1>
+          <p>صوّب واضرب الأهداف قبل ما الوقت يخلص. كل مهمة أصعب من اللي قبلها: أهداف أسرع، أصغر، وفيه أهداف خداعية ممنوع تضربها!</p>
+          <div class="howto">
+            🎯 <b>الهدف العادي:</b> اضربه في النص بالظبط عشان تاخد أعلى نقاط.<br />
+            ⭐ <b>الهدف الذهبي:</b> بيظهر ثواني قليلة ويديك نقاط مضاعفة.<br />
+            🚫 <b>الهدف الأحمر الممنوع:</b> لو ضربته هتخسر وقت ونقاط… سيبه يعدي!<br />
+            🔫 <b>الذخيرة:</b> 6 طلقات بس، عمّر بزرار «تعمير» أو حرف R.<br />
+            🪙 <b>الكوينز:</b> كل إصابة بتكسبك كوينز، والذهبي +15 — اجمع واشتري ترقيات من المتجر.<br />
+            🖱️ <b>التحكم:</b> حرّك الماوس أو صباعك للتصويب، ودوس للإطلاق.
+          </div>
+          <div class="coin-line">🪙 رصيدك: <span class="amt" id="coinsMenu">0</span> كوين</div>
+          <p style="font-size:13px;margin-top:8px">اجمع الكوينز من الإصابات والأهداف الذهبية وإنهاء المهام، واشتري بيها ترقيات من المتجر!</p>
+          <div class="missions" id="missionList"></div>
+          <div class="equip-line">الشكل الحالي: <b id="curShapeMenu">⭕ دائري</b> &nbsp;•&nbsp; الاسكين: <b id="curSkinMenu">🎯 كلاسيك</b></div>
+          <button class="btn-primary" id="startBtn">ابدأ أول مهمة ▶</button>
+          <button class="btn-shop" id="shopBtnMenu">🛒 المتجر — ترقيات وأشكال واسكينات</button>
+          <button class="btn-ghost" id="freeBtn">🎯 تدريب حر (60 ثانية)</button>
+          <div class="total-line">مجموع نقاطك: <span id="totalScoreMenu">0</span></div>
+        </div>
+      </div>
+
+      <!-- Result overlay -->
+      <div class="overlay hidden" id="resultOverlay">
+        <div class="card">
+          <div class="big-emoji" id="resultEmoji">🏆</div>
+          <h2 id="resultTitle">أحسنت!</h2>
+          <div class="stars" id="resultStars"></div>
+          <p id="resultMsg"></p>
+          <div class="stat-row">
+            <div class="stat"><div class="n" id="rScore">0</div><div class="t">نقاط المهمة</div></div>
+            <div class="stat"><div class="n" id="rAcc">0%</div><div class="t">دقة التصويب</div></div>
+            <div class="stat"><div class="n" id="rBest">×1</div><div class="t">أعلى كومبو</div></div>
+          </div>
+          <div class="earn-line" id="rCoins">🪙 كسبت 0 كوين</div>
+          <div class="coin-line">🪙 رصيدك دلوقتي: <span class="amt" id="coinsResult">0</span> كوين</div>
+          <button class="btn-primary" id="nextBtn">المهمة اللي بعدها ⏭</button>
+          <button class="btn-shop" id="shopBtnResult">🛒 روح المتجر واشتري ترقية</button>
+          <button class="btn-ghost" id="retryBtn">العب المهمة تاني ↻</button>
+          <button class="btn-ghost" id="menuBtn">القايمة الرئيسية</button>
+        </div>
+      </div>
+
+      <!-- Pause overlay -->
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="card">
+          <div class="big-emoji">⏸️</div>
+          <h2>استراحة</h2>
+          <p>اللعبة واقفة… جاهز تكمل؟</p>
+          <button class="btn-primary" id="resumeBtn">كمّل اللعب ▶</button>
+          <button class="btn-ghost" id="quitBtn">اخرج للقايمة</button>
+        </div>
+      </div>
+
+      <!-- Shop overlay -->
+      <div class="overlay hidden" id="shopOverlay">
+        <div class="card shop-card">
+          <div class="big-emoji" style="text-align:center">🛒</div>
+          <h2>متجر الترقيات</h2>
+          <p class="shop-sub">اشتري ترقيات دائمة بالكوينز اللي بتجمعها من اللعب — كل ترقية بتقوّيك في كل المهام الجاية.</p>
+          <div class="shop-balance">🪙 رصيدك: <span class="amt" id="coinsShop">0</span> كوين</div>
+          <div class="shop-sec">⚡ ترقيات تقوّيك</div>
+          <div class="shop-list" id="shopList"></div>
+          <div class="shop-sec">🔷 أشكال الأهداف</div>
+          <p style="font-size:13px;text-align:right">اختار شكل الهدف اللي هتصوّب عليه — اشتري الشكل مرة واحدة وبدّل بين اللي عندك براحتك.</p>
+          <div class="shop-list" id="shapeList"></div>
+          <div class="shop-sec">🎨 اسكينات اللعبة</div>
+          <p style="font-size:13px;text-align:right">الاسكين بيغيّر ألوان ساحة الرماية والأهداف والتصويب — اختار ذوقك.</p>
+          <div class="shop-list" id="skinList"></div>
+          <p class="shop-note">💡 إزاي تجمع كوينز؟ كل إصابة بتديك كوينز (في النص +3)، الهدف الذهبي بيدي +15، وإنهاء المهمة بيدي مكافأة 40 + 20 لكل نجمة. كل حاجة بتفضل معاك طول الجلسة.</p>
+          <button class="btn-primary" id="shopCloseBtn">رجوع ↩</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="bottombar">
+      <div class="ammo" id="ammoBox" aria-label="الذخيرة"></div>
+      <button class="reload-btn" id="reloadBtn">⟳ تعمير (R)</button>
+      <button class="pause-btn" id="pauseBtn">⏸ إيقاف</button>
+    </div>
+
+    <script>
+      "use strict";
+      // =================== Setup ===================
+      var canvas = document.getElementById("game");
+      var ctx = canvas.getContext("2d");
+      var wrap = document.getElementById("arenaWrap");
+      var W = 0, H = 0, DPR = 1;
+
+      function resize() {
+        var r = wrap.getBoundingClientRect();
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = Math.max(280, r.width);
+        H = Math.max(280, r.height);
+        canvas.width = Math.round(W * DPR);
+        canvas.height = Math.round(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+      window.addEventListener("resize", resize);
+
+      // =================== Audio (synthesized) ===================
+      var audioCtx = null, soundOn = true;
+      function ac() {
+        if (!audioCtx) {
+          try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        return audioCtx;
+      }
+      function tone(freq, dur, type, vol, slideTo) {
+        if (!soundOn) return;
+        var a = ac(); if (!a) return;
+        var o = a.createOscillator(), g = a.createGain();
+        o.type = type || "square";
+        o.frequency.setValueAtTime(freq, a.currentTime);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, a.currentTime + dur);
+        g.gain.setValueAtTime(vol || 0.12, a.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur);
+        o.connect(g); g.connect(a.destination);
+        o.start(); o.stop(a.currentTime + dur);
+      }
+      function noiseBurst(dur, vol) {
+        if (!soundOn) return;
+        var a = ac(); if (!a) return;
+        var len = Math.floor(a.sampleRate * dur);
+        var buf = a.createBuffer(1, len, a.sampleRate);
+        var d = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        var src = a.createBufferSource(); src.buffer = buf;
+        var g = a.createGain(); g.gain.value = vol || 0.25;
+        var f = a.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1800;
+        src.connect(f); f.connect(g); g.connect(a.destination);
+        src.start();
+      }
+      function sfxShot() { noiseBurst(0.12, 0.3); tone(160, 0.1, "sawtooth", 0.1, 60); }
+      function sfxHit(bull) { tone(bull ? 1180 : 760, 0.12, "sine", 0.16); if (bull) setTimeout(function(){ tone(1560, 0.14, "sine", 0.14); }, 60); }
+      function sfxGold() { tone(990, 0.1, "sine", 0.16); setTimeout(function(){ tone(1320, 0.1, "sine", 0.16); }, 70); setTimeout(function(){ tone(1760, 0.16, "sine", 0.16); }, 140); }
+      function sfxBad() { tone(220, 0.25, "sawtooth", 0.16, 110); }
+      function sfxReload() { tone(500, 0.06, "square", 0.1); setTimeout(function(){ tone(340, 0.06, "square", 0.1); }, 110); setTimeout(function(){ tone(620, 0.08, "square", 0.12); }, 230); }
+      function sfxEmpty() { tone(900, 0.05, "square", 0.08); }
+      function sfxWin() { var n = [523, 659, 784, 1046]; n.forEach(function(f, i){ setTimeout(function(){ tone(f, 0.18, "triangle", 0.16); }, i * 110); }); }
+      function sfxLose() { var n = [392, 330, 262]; n.forEach(function(f, i){ setTimeout(function(){ tone(f, 0.2, "triangle", 0.15); }, i * 130); }); }
+
+      // =================== Missions ===================
+      var MISSIONS = [
+        { name: "المهمة 1: أول طلقة",      desc: "اصطاد 12 هدف في 40 ثانية",        goal: 12, time: 40, maxAlive: 3, spawnMs: 950, speed: 0.0,  sizeMul: 1.15, life: 4200, decoyChance: 0,    goldChance: 0.10 },
+        { name: "المهمة 2: أهداف متحركة",  desc: "اصطاد 15 هدف متحرك في 40 ثانية",  goal: 15, time: 40, maxAlive: 3, spawnMs: 900, speed: 55,   sizeMul: 1.05, life: 4000, decoyChance: 0,    goldChance: 0.10 },
+        { name: "المهمة 3: عين الصقر",     desc: "اصطاد 16 هدف صغير في 38 ثانية",   goal: 16, time: 38, maxAlive: 4, spawnMs: 820, speed: 85,   sizeMul: 0.85, life: 3600, decoyChance: 0,    goldChance: 0.12 },
+        { name: "المهمة 4: ممنوع الغلط",   desc: "اصطاد 18 هدف… واوعى الأهداف الحمرا!", goal: 18, time: 42, maxAlive: 4, spawnMs: 780, speed: 95, sizeMul: 0.95, life: 3600, decoyChance: 0.22, goldChance: 0.12 },
+        { name: "المهمة 5: العاصفة",       desc: "اصطاد 22 هدف في 45 ثانية لو تقدر", goal: 22, time: 45, maxAlive: 5, spawnMs: 680, speed: 135,  sizeMul: 0.85, life: 3200, decoyChance: 0.25, goldChance: 0.14 },
+        { name: "المهمة 6: القنّاص الأسطوري", desc: "اصطاد 26 هدف سريع في 45 ثانية", goal: 26, time: 45, maxAlive: 5, spawnMs: 600, speed: 170, sizeMul: 0.78, life: 2900, decoyChance: 0.28, goldChance: 0.15 },
+        { name: "المهمة 7: سرعة البرق",    desc: "اصطاد 28 هدف خاطف في 46 ثانية", goal: 28, time: 46, maxAlive: 5, spawnMs: 560, speed: 195, sizeMul: 0.74, life: 2700, decoyChance: 0.30, goldChance: 0.15 },
+        { name: "المهمة 8: أهداف خاطفة",   desc: "اصطاد 30 هدف أصغر وأسرع في 46 ثانية", goal: 30, time: 46, maxAlive: 6, spawnMs: 540, speed: 215, sizeMul: 0.72, life: 2600, decoyChance: 0.32, goldChance: 0.16 },
+        { name: "المهمة 9: وابل الأهداف",  desc: "اصطاد 32 هدف في وابل متواصل خلال 48 ثانية", goal: 32, time: 48, maxAlive: 6, spawnMs: 500, speed: 235, sizeMul: 0.68, life: 2500, decoyChance: 0.34, goldChance: 0.16 },
+        { name: "المهمة 10: عين لا تخطئ",  desc: "اصطاد 34 هدف صغير في 48 ثانية… ممنوع التردد!", goal: 34, time: 48, maxAlive: 6, spawnMs: 480, speed: 255, sizeMul: 0.64, life: 2400, decoyChance: 0.36, goldChance: 0.17 },
+        { name: "المهمة 11: الجحيم الأحمر", desc: "اصطاد 36 هدف وسط أهداف حمرا كتير في 50 ثانية", goal: 36, time: 50, maxAlive: 7, spawnMs: 450, speed: 280, sizeMul: 0.60, life: 2300, decoyChance: 0.40, goldChance: 0.18 },
+        { name: "المهمة 12: أسطورة الرماية", desc: "المهمة الأخيرة: 40 هدف في 55 ثانية… للأبطال بس!", goal: 40, time: 55, maxAlive: 7, spawnMs: 420, speed: 310, sizeMul: 0.56, life: 2200, decoyChance: 0.42, goldChance: 0.20 }
+      ];
+
+      // =================== Shop data ===================
+      var UPGRADES = [
+        { key: "mag",    icon: "🔫", name: "مخزن موسّع",    desc: "طلقات أكتر قبل التعمير: +2 طلقة كل مستوى", prices: [120, 250, 450] },
+        { key: "reload", icon: "⚡", name: "تعمير سريع",    desc: "وقت التعمير بيقل: أسرع 250ms كل مستوى", prices: [100, 220, 400] },
+        { key: "time",   icon: "⏱️", name: "وقت إضافي",     desc: "+4 ثواني على وقت كل مهمة لكل مستوى", prices: [150, 300, 500] },
+        { key: "size",   icon: "🔍", name: "أهداف أكبر",    desc: "الأهداف بتكبر 12% كل مستوى — إصابة أسهل", prices: [140, 280, 480] },
+        { key: "bonus",  icon: "✨", name: "نقاط مضاعفة",   desc: "+20% نقاط على كل إصابة لكل مستوى", prices: [180, 350, 600] }
+      ];
+      var SHAPES = [
+        { id: "circle",  icon: "⭕", name: "دائري",  price: 0 },
+        { id: "square",  icon: "🟥", name: "مربع",   price: 150 },
+        { id: "diamond", icon: "🔷", name: "ألماسة", price: 250 },
+        { id: "star",    icon: "⭐", name: "نجمة",   price: 300 },
+        { id: "heart",   icon: "❤️", name: "قلب",    price: 400 }
+      ];
+      var SKINS = [
+        { id: "classic", icon: "🎯", name: "كلاسيك",    price: 0,   skyTop: "#1b2733", skyMid: "#2c3e4f", groundTop: "#6d5b3e", groundBot: "#54432c", rings: ["#1f2937", "#f8fafc", "#dc2626", "#f8fafc", "#dc2626"], cross: "#f5a524" },
+        { id: "desert",  icon: "🏜️", name: "صحراوي",    price: 200, skyTop: "#7c4a12", skyMid: "#d99a3d", groundTop: "#c2a15a", groundBot: "#8a6d2f", rings: ["#78350f", "#fff7ed", "#ea580c", "#ffedd5", "#c2410c"], cross: "#fff7ed" },
+        { id: "forest",  icon: "🌲", name: "غابة",      price: 300, skyTop: "#052e16", skyMid: "#166534", groundTop: "#365314", groundBot: "#1a2e05", rings: ["#14532d", "#f0fdf4", "#16a34a", "#dcfce7", "#15803d"], cross: "#4ade80" },
+        { id: "neon",    icon: "🌃", name: "نيون ليلي", price: 350, skyTop: "#0f0524", skyMid: "#2e1065", groundTop: "#1e1b4b", groundBot: "#0f0a2e", rings: ["#111827", "#22d3ee", "#e879f9", "#a5f3fc", "#7c3aed"], cross: "#22d3ee" },
+        { id: "lava",    icon: "🌋", name: "بركاني",    price: 500, skyTop: "#1c0505", skyMid: "#7f1d1d", groundTop: "#431407", groundBot: "#1c0a00", rings: ["#1c0a00", "#fef3c7", "#f97316", "#fee2e2", "#dc2626"], cross: "#fb923c" }
+      ];
+      function shapeById(id) { for (var i = 0; i < SHAPES.length; i++) if (SHAPES[i].id === id) return SHAPES[i]; return SHAPES[0]; }
+      function skinById(id) { for (var i = 0; i < SKINS.length; i++) if (SKINS[i].id === id) return SKINS[i]; return SKINS[0]; }
+
+      // =================== State ===================
+      var S = {
+        mode: "menu",           // menu | playing | paused | done
+        free: false,
+        missionIdx: 0,
+        unlocked: 1,            // in-session progress
+        stars: {},              // missionIdx -> stars earned
+        totalScore: 0,
+        score: 0, hits: 0, shots: 0, combo: 0, bestCombo: 0,
+        ammo: 6, reloading: false, reloadEnd: 0,
+        timeLeft: 0, lastTs: 0, spawnTimer: 0,
+        targets: [], particles: [], floats: [],
+        pointer: { x: -100, y: -100, seen: false },
+        shake: 0, flashUntil: 0,
+        coins: 0, coinsEarned: 0,
+        shopLevels: { mag: 0, reload: 0, time: 0, size: 0, bonus: 0 },
+        ownedShapes: { circle: true }, selectedShape: "circle",
+        ownedSkins: { classic: true }, selectedSkin: "classic",
+        shopReturn: "menu"
+      };
+      var MAX_AMMO = 6;
+      function getMaxAmmo() { return 6 + S.shopLevels.mag * 2; }
+      function getReloadMs() { return Math.max(350, 1100 - S.shopLevels.reload * 250); }
+      function getExtraTime() { return S.shopLevels.time * 4; }
+      function getSizeMul() { return 1 + S.shopLevels.size * 0.12; }
+      function getScoreMul() { return 1 + S.shopLevels.bonus * 0.2; }
+      function curSkin() { return skinById(S.selectedSkin); }
+
+      // =================== DOM ===================
+      function $(id) { return document.getElementById(id); }
+      var els = {
+        missionName: $("missionName"), missionLbl: $("missionLbl"),
+        hitsVal: $("hitsVal"), goalVal: $("goalVal"), timeVal: $("timeVal"),
+        scoreVal: $("scoreVal"), comboVal: $("comboVal"), goalBar: $("goalBar"),
+        ammoBox: $("ammoBox"), reloadBtn: $("reloadBtn"),
+        menu: $("menuOverlay"), result: $("resultOverlay"), pause: $("pauseOverlay"),
+        shop: $("shopOverlay"),
+        flashRed: $("flashRed"), totalMenu: $("totalScoreMenu")
+      };
+
+      function updateCoinsUI() {
+        var c = S.coins;
+        var a = $("coinsVal"); if (a) a.textContent = c;
+        var b = $("coinsMenu"); if (b) b.textContent = c;
+        var d = $("coinsShop"); if (d) d.textContent = c;
+        var e = $("coinsResult"); if (e) e.textContent = c;
+        var sh = shapeById(S.selectedShape), sk = curSkin();
+        var cs = $("curShapeMenu"); if (cs) cs.textContent = sh.icon + " " + sh.name;
+        var ck = $("curSkinMenu"); if (ck) ck.textContent = sk.icon + " " + sk.name;
+      }
+      function addCoins(n, x, y) {
+        if (n <= 0) return;
+        S.coins += n; S.coinsEarned += n;
+        if (x !== undefined) addFloat(x, y, "+" + n + " 🪙", "#ffd23e");
+        updateCoinsUI();
+      }
+
+      function buildAmmo() {
+        els.ammoBox.innerHTML = "";
+        for (var i = 0; i < getMaxAmmo(); i++) {
+          var b = document.createElement("div");
+          b.className = "bullet" + (i < S.ammo ? "" : " spent");
+          els.ammoBox.appendChild(b);
+        }
+      }
+      function comboMult() { return S.combo >= 8 ? 3 : (S.combo >= 4 ? 2 : 1); }
+
+      function updateHUD() {
+        var m = MISSIONS[S.missionIdx];
+        els.missionName.textContent = S.free ? "تدريب حر" : m.name;
+        els.missionLbl.textContent = S.free ? "الوضع" : "المهمة";
+        els.hitsVal.textContent = S.hits;
+        els.goalVal.textContent = S.free ? "∞" : m.goal;
+        els.timeVal.textContent = Math.max(0, Math.ceil(S.timeLeft));
+        els.timeVal.className = "val" + (S.timeLeft <= 8 && S.mode === "playing" ? " warn" : "");
+        els.scoreVal.textContent = S.score;
+        var cm = comboMult();
+        els.comboVal.textContent = "×" + cm + (S.combo > 1 ? " (" + S.combo + ")" : "");
+        els.comboVal.className = "val" + (cm > 1 ? " on" : "");
+        els.goalBar.style.width = S.free ? "100%" : Math.min(100, (S.hits / m.goal) * 100) + "%";
+        buildAmmo();
+        els.reloadBtn.disabled = S.reloading || S.ammo === getMaxAmmo() || S.mode !== "playing";
+        els.reloadBtn.textContent = S.reloading ? "… بيعمّر" : "⟳ تعمير (R)";
+        updateCoinsUI();
+      }
+
+      // =================== Targets ===================
+      function spawnTarget(now) {
+        var m = MISSIONS[S.missionIdx];
+        var baseR = Math.max(24, Math.min(W, H) * 0.062) * (S.free ? 1 : m.sizeMul) * getSizeMul();
+        var r = baseR * (0.9 + Math.random() * 0.25);
+        var margin = r + 14;
+        var x = margin + Math.random() * Math.max(10, W - margin * 2);
+        var y = margin + 10 + Math.random() * Math.max(10, H - margin * 2 - 10);
+        var roll = Math.random();
+        var type = "normal";
+        if (!S.free && roll < m.decoyChance) type = "decoy";
+        else if (roll < (S.free ? 0.12 : m.decoyChance + m.goldChance)) type = "gold";
+        var spd = S.free ? 70 : m.speed;
+        var ang = Math.random() * Math.PI * 2;
+        S.targets.push({
+          x: x, y: y, r: r, type: type,
+          vx: Math.cos(ang) * spd * (0.4 + Math.random() * 0.8),
+          vy: Math.sin(ang) * spd * 0.55,
+          born: now, life: S.free ? 3800 : m.life,
+          scale: 0, dead: false, deadAt: 0, wob: Math.random() * Math.PI * 2
+        });
+      }
+
+      function addFloat(x, y, text, color) {
+        S.floats.push({ x: x, y: y, text: text, color: color, born: performance.now() });
+      }
+      function burst(x, y, color, n) {
+        for (var i = 0; i < (n || 12); i++) {
+          var a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 170;
+          S.particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, born: performance.now(), color: color, r: 2 + Math.random() * 3 });
+        }
+      }
+
+      // =================== Shooting ===================
+      function sfxCoin() { tone(1320, 0.07, "sine", 0.12); setTimeout(function(){ tone(1760, 0.1, "sine", 0.12); }, 55); }
+      function sfxBuy() { tone(880, 0.09, "triangle", 0.15); setTimeout(function(){ tone(1174, 0.09, "triangle", 0.15); }, 80); setTimeout(function(){ tone(1568, 0.14, "triangle", 0.15); }, 160); }
+      function startReload(now) {
+        if (S.reloading || S.ammo === getMaxAmmo() || S.mode !== "playing") return;
+        S.reloading = true;
+        S.reloadEnd = now + getReloadMs();
+        sfxReload();
+        updateHUD();
+      }
+
+      function shoot(x, y) {
+        if (S.mode !== "playing") return;
+        var now = performance.now();
+        ac();
+        if (S.reloading) return;
+        if (S.ammo <= 0) { sfxEmpty(); startReload(now); return; }
+        S.ammo--; S.shots++;
+        sfxShot();
+        S.shake = Math.min(7, S.shake + 3.5);
+        S.flashUntil = now + 45;
+
+        // topmost target first (last drawn) — shape-aware hit test
+        var hitT = null, hitD = 0;
+        for (var i = S.targets.length - 1; i >= 0; i--) {
+          var t = S.targets[i];
+          if (t.dead || t.scale < 0.6) continue;
+          var dx = x - t.x, dy = y - t.y;
+          var d = Math.hypot(dx, dy);
+          var inside = d <= t.r * t.scale;
+          if (S.selectedShape === "square") inside = Math.max(Math.abs(dx), Math.abs(dy)) <= t.r * t.scale;
+          if (inside) { hitT = t; hitD = (S.selectedShape === "square" ? Math.max(Math.abs(dx), Math.abs(dy)) : d); break; }
+        }
+
+        if (!hitT) {
+          if (S.combo >= 4) addFloat(x, y - 14, "ضاعت! راح الكومبو", "#ef4444");
+          S.combo = 0;
+          burst(x, y, "#8b98a5", 4);
+          updateHUD();
+          return;
+        }
+
+        hitT.dead = true; hitT.deadAt = now;
+        var rr = hitD / (hitT.r * hitT.scale);
+
+        if (hitT.type === "decoy") {
+          S.combo = 0;
+          S.score = Math.max(0, S.score - 50);
+          S.timeLeft = Math.max(0, S.timeLeft - 4);
+          addFloat(hitT.x, hitT.y - hitT.r - 8, "ممنوع! −50 و−4 ثواني", "#ef4444");
+          burst(hitT.x, hitT.y, "#ef4444", 16);
+          sfxBad();
+          els.flashRed.classList.add("show");
+          setTimeout(function(){ els.flashRed.classList.remove("show"); }, 180);
+          S.shake = 9;
+          updateHUD();
+          checkEnd();
+          return;
+        }
+
+        S.hits++;
+        S.combo++;
+        S.bestCombo = Math.max(S.bestCombo, S.combo);
+        var mult = comboMult();
+        var pts, label, col, coinGain;
+        if (hitT.type === "gold") {
+          pts = 100 * mult; label = "+" + pts + " ذهبي!"; col = "#ffd23e"; coinGain = 15; sfxGold();
+        } else if (rr <= 0.34) {
+          pts = 50 * mult; label = "+" + pts + " في النص!"; col = "#3ecf6e"; coinGain = 3; sfxHit(true);
+        } else if (rr <= 0.68) {
+          pts = 25 * mult; label = "+" + pts; col = "#ffffff"; coinGain = 2; sfxHit(false);
+        } else {
+          pts = 10 * mult; label = "+" + pts; col = "#cfe3ee"; coinGain = 1; sfxHit(false);
+        }
+        pts = Math.round(pts * getScoreMul());
+        if (mult > 1) label = "+" + pts + (hitT.type === "gold" ? " ذهبي!" : (rr <= 0.34 ? " في النص!" : "")) + " (كومبو ×" + mult + ")";
+        else if (hitT.type !== "gold" && rr > 0.34) label = "+" + pts;
+        else label = "+" + pts + (hitT.type === "gold" ? " ذهبي!" : " في النص!");
+        S.score += pts;
+        addFloat(hitT.x, hitT.y - hitT.r - 8, label, col);
+        addCoins(coinGain, hitT.x, hitT.y + hitT.r + 18);
+        if (coinGain >= 3) sfxCoin();
+        burst(hitT.x, hitT.y, hitT.type === "gold" ? "#ffd23e" : "#f5a524", hitT.type === "gold" ? 20 : 13);
+        updateHUD();
+        checkEnd();
+      }
+
+      // =================== Flow ===================
+      function startMission(idx, free) {
+        S.free = !!free;
+        S.missionIdx = idx;
+        S.mode = "playing";
+        S.score = 0; S.hits = 0; S.shots = 0; S.combo = 0; S.bestCombo = 0;
+        S.coinsEarned = 0;
+        S.ammo = getMaxAmmo(); S.reloading = false;
+        S.targets = []; S.particles = []; S.floats = [];
+        S.timeLeft = (S.free ? 60 : MISSIONS[idx].time) + getExtraTime();
+        S.spawnTimer = 0;
+        els.menu.classList.add("hidden");
+        els.result.classList.add("hidden");
+        els.pause.classList.add("hidden");
+        els.shop.classList.add("hidden");
+        ac();
+        updateHUD();
+      }
+
+      function checkEnd() {
+        if (S.mode !== "playing") return;
+        if (!S.free && S.hits >= MISSIONS[S.missionIdx].goal) endMission(true);
+      }
+
+      function endMission(won) {
+        if (S.mode === "done") return;
+        S.mode = "done";
+        var m = MISSIONS[S.missionIdx];
+        if (S.free) won = true;
+        var acc = S.shots > 0 ? Math.round((S.hits / S.shots) * 100) : 0;
+        var stars = 0;
+        var bonusCoins = 0, bonusLabel = "";
+        if (!S.free && won) {
+          stars = acc >= 80 ? 3 : (acc >= 60 ? 2 : 1);
+          if (stars > (S.stars[S.missionIdx] || 0)) S.stars[S.missionIdx] = stars;
+          if (S.missionIdx + 2 > S.unlocked) S.unlocked = Math.min(MISSIONS.length, S.missionIdx + 2);
+          S.totalScore += S.score;
+          bonusCoins = 40 + stars * 20;
+          bonusLabel = " (شامل مكافأة إنهاء " + bonusCoins + ")";
+          sfxWin();
+        } else if (S.free) {
+          S.totalScore += S.score;
+          stars = acc >= 80 ? 3 : (acc >= 60 ? 2 : 1);
+          bonusCoins = S.hits > 0 ? 15 : 0;
+          bonusLabel = bonusCoins ? " (شامل مكافأة تدريب " + bonusCoins + ")" : "";
+          sfxWin();
+        } else {
+          bonusCoins = (m && S.hits >= Math.ceil(m.goal / 2)) ? 10 : 0;
+          bonusLabel = bonusCoins ? " (شامل مكافأة محاولة " + bonusCoins + ")" : "";
+          sfxLose();
+        }
+        if (bonusCoins > 0) { S.coins += bonusCoins; S.coinsEarned += bonusCoins; }
+        $("resultEmoji").textContent = S.free ? "🎯" : (won ? "🏆" : "💥");
+        $("resultTitle").textContent = S.free ? "خلص التدريب!" : (won ? "المهمة نجحت!" : "المهمة فشلت");
+        var starHtml = "";
+        for (var i = 1; i <= 3; i++) starHtml += i <= stars ? "★" : '<span class="off">★</span>';
+        $("resultStars").innerHTML = S.free || won ? starHtml : '<span class="off">★★★</span>';
+        $("resultMsg").textContent = S.free
+          ? "جبت " + S.score + " نقطة واصطدت " + S.hits + " هدف في 60 ثانية. جاهز للمهام الحقيقية؟"
+          : (won
+              ? "اصطدت " + S.hits + " هدف وجبت " + S.score + " نقطة. شغل قنّاصين يا وحش!"
+              : "اصطدت " + S.hits + " من " + m.goal + " هدف. قرّبت! ركّز على النص وعمّر بدري، وحاول تاني.");
+        $("rScore").textContent = S.score;
+        $("rAcc").textContent = acc + "%";
+        $("rBest").textContent = "×" + comboMultFor(S.bestCombo);
+        $("rCoins").textContent = "🪙 كسبت " + S.coinsEarned + " كوين في الجولة دي" + bonusLabel;
+        updateCoinsUI();
+        $("nextBtn").style.display = (!S.free && won && S.missionIdx < MISSIONS.length - 1) ? "" : "none";
+        $("retryBtn").textContent = S.free ? "العب التدريب تاني ↻" : (won ? "العب المهمة تاني ↻" : "حاول تاني ↻");
+        setTimeout(function(){ els.result.classList.remove("hidden"); }, 450);
+        buildMissionList();
+        els.totalMenu.textContent = S.totalScore;
+        updateHUD();
+      }
+      function comboMultFor(c) { return c >= 8 ? 3 : (c >= 4 ? 2 : 1); }
+
+      function pauseGame() {
+        if (S.mode !== "playing") return;
+        S.mode = "paused";
+        els.pause.classList.remove("hidden");
+      }
+      function resumeGame() {
+        if (S.mode !== "paused") return;
+        S.mode = "playing";
+        els.pause.classList.add("hidden");
+        S.lastTs = 0;
+      }
+      function toMenu() {
+        S.mode = "menu";
+        S.targets = []; S.particles = []; S.floats = [];
+        els.result.classList.add("hidden");
+        els.pause.classList.add("hidden");
+        els.shop.classList.add("hidden");
+        els.menu.classList.remove("hidden");
+        buildMissionList();
+        els.totalMenu.textContent = S.totalScore;
+        updateCoinsUI();
+      }
+
+      // =================== Shop ===================
+      function openShop(from) {
+        S.shopReturn = from || "menu";
+        buildShop();
+        els.menu.classList.add("hidden");
+        els.result.classList.add("hidden");
+        els.shop.classList.remove("hidden");
+        updateCoinsUI();
+      }
+      function closeShop() {
+        els.shop.classList.add("hidden");
+        if (S.shopReturn === "result" && S.mode === "done") els.result.classList.remove("hidden");
+        else { els.menu.classList.remove("hidden"); if (S.mode === "done") S.mode = "menu"; }
+        updateCoinsUI();
+      }
+      function levelDots(lv, max) { var h = ""; for (var i = 1; i <= max; i++) h += i <= lv ? "●" : '<span class="off">●</span>'; return h; }
+      function buildShop() {
+        updateCoinsUI();
+        var box = $("shopList"); box.innerHTML = "";
+        UPGRADES.forEach(function(u) {
+          var lv = S.shopLevels[u.key], maxed = lv >= u.prices.length;
+          var price = maxed ? null : u.prices[lv];
+          var row = document.createElement("div"); row.className = "shop-item";
+          var btnHtml = maxed ? '<button class="buy-btn owned" disabled>✔ كاملة</button>'
+            : '<button class="buy-btn" ' + (S.coins < price ? "disabled" : "") + '>🪙 ' + price + '</button>';
+          row.innerHTML = '<div class="ic">' + u.icon + '</div><div class="info"><div class="nm">' + u.name + ' <span class="lv">' + levelDots(lv, u.prices.length) + '</span></div><div class="ds">' + u.desc + (maxed ? ' — وصلت للحد الأقصى!' : ' — المستوى الجاي: ' + (lv + 1)) + '</div></div>' + btnHtml;
+          if (!maxed && S.coins >= price) row.querySelector(".buy-btn").addEventListener("click", function() {
+            if (S.coins < price) return;
+            S.coins -= price; S.shopLevels[u.key]++; sfxBuy(); buildShop(); updateHUD();
+          });
+          box.appendChild(row);
+        });
+        var sbox = $("shapeList"); sbox.innerHTML = "";
+        SHAPES.forEach(function(sh) {
+          var owned = !!S.ownedShapes[sh.id], sel = S.selectedShape === sh.id;
+          var row = document.createElement("div"); row.className = "shop-item";
+          var btn;
+          if (sel) btn = '<button class="buy-btn owned" disabled>✔ شغال دلوقتي</button>';
+          else if (owned) btn = '<button class="buy-btn equip">استخدمه</button>';
+          else btn = '<button class="buy-btn" ' + (S.coins < sh.price ? "disabled" : "") + '>🪙 ' + sh.price + '</button>';
+          row.innerHTML = '<div class="ic">' + sh.icon + '</div><div class="info"><div class="nm">هدف ' + sh.name + '</div><div class="ds">' + (owned ? "عندك الشكل ده — بدّل إليه في أي وقت." : "اشتريه مرة واحدة وهيبقى عندك على طول.") + '</div></div>' + btn;
+          var b = row.querySelector(".buy-btn");
+          if (!sel && b) b.addEventListener("click", function() {
+            if (!S.ownedShapes[sh.id]) { if (S.coins < sh.price) return; S.coins -= sh.price; S.ownedShapes[sh.id] = true; sfxBuy(); }
+            else tone(880, 0.08, "sine", 0.12);
+            S.selectedShape = sh.id; buildShop(); updateCoinsUI();
+          });
+          sbox.appendChild(row);
+        });
+        var kbox = $("skinList"); kbox.innerHTML = "";
+        SKINS.forEach(function(sk) {
+          var owned = !!S.ownedSkins[sk.id], sel = S.selectedSkin === sk.id;
+          var sw = '<span class="swatches"><i style="background:' + sk.skyMid + '"></i><i style="background:' + sk.rings[2] + '"></i><i style="background:' + sk.cross + '"></i></span>';
+          var row = document.createElement("div"); row.className = "shop-item";
+          var btn;
+          if (sel) btn = '<button class="buy-btn owned" disabled>✔ شغال دلوقتي</button>';
+          else if (owned) btn = '<button class="buy-btn equip">استخدمه</button>';
+          else btn = '<button class="buy-btn" ' + (S.coins < sk.price ? "disabled" : "") + '>🪙 ' + sk.price + '</button>';
+          row.innerHTML = '<div class="ic">' + sk.icon + '</div><div class="info"><div class="nm">' + sk.name + ' ' + sw + '</div><div class="ds">' + (owned ? "عندك الاسكين ده — فعّله في أي وقت." : "بيغيّر ألوان الساحة والأهداف والتصويب.") + '</div></div>' + btn;
+          var b = row.querySelector(".buy-btn");
+          if (!sel && b) b.addEventListener("click", function() {
+            if (!S.ownedSkins[sk.id]) { if (S.coins < sk.price) return; S.coins -= sk.price; S.ownedSkins[sk.id] = true; sfxBuy(); }
+            else tone(880, 0.08, "sine", 0.12);
+            S.selectedSkin = sk.id; buildShop(); updateCoinsUI();
+          });
+          kbox.appendChild(row);
+        });
+      }
+
+      // =================== Mission list ===================
+      function buildMissionList() {
+        var box = $("missionList");
+        box.innerHTML = "";
+        MISSIONS.forEach(function(m, i) {
+          var locked = i >= S.unlocked;
+          var b = document.createElement("button");
+          b.className = "mission-btn" + (locked ? " locked" : "");
+          var st = S.stars[i] || 0, sh = "";
+          for (var k = 1; k <= 3; k++) sh += k <= st ? "★" : '<span class="off">★</span>';
+          b.innerHTML = '<span class="mt">' + (locked ? "🔒 " : "") + m.name + ' <span class="mstars">' + sh + "</span></span>" +
+                        '<span class="md">' + m.desc + "</span>";
+          if (!locked) b.addEventListener("click", function(){ startMission(i, false); });
+          box.appendChild(b);
+        });
+        $("startBtn").textContent = S.unlocked > 1 || S.stars[0] ? "كمّل من " + MISSIONS[Math.min(S.unlocked - 1, MISSIONS.length - 1)].name + " ▶" : "ابدأ أول مهمة ▶";
+      }
+
+      // =================== Drawing ===================
+      function drawBackground(now) {
+        var sk = curSkin();
+        var sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, sk.skyTop);
+        sky.addColorStop(0.62, sk.skyMid);
+        sky.addColorStop(0.621, sk.groundTop);
+        sky.addColorStop(1, sk.groundBot);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+        // distant dunes
+        ctx.fillStyle = "rgba(0,0,0,0.18)";
+        ctx.beginPath();
+        ctx.moveTo(0, H * 0.62);
+        for (var x = 0; x <= W; x += 40) ctx.lineTo(x, H * 0.62 - Math.sin(x * 0.008 + 1.3) * 16 - 6);
+        ctx.lineTo(W, H * 0.62); ctx.closePath(); ctx.fill();
+        // ground stripes
+        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        ctx.lineWidth = 2;
+        for (var i = 1; i <= 4; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, H * 0.62 + (H * 0.38 * i) / 4);
+          ctx.lineTo(W, H * 0.62 + (H * 0.38 * i) / 4);
+          ctx.stroke();
+        }
+        // range posts
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        var postY = H * 0.60;
+        for (var p = 0; p < 5; p++) {
+          var px = (W / 5) * p + W / 10;
+          ctx.fillRect(px - 3, postY - 26, 6, 30);
+          ctx.fillRect(px - 16, postY - 30, 32, 6);
+        }
+      }
+
+      function traceShape(shape, r) {
+        ctx.beginPath();
+        if (shape === "square") {
+          var c = r * 0.22;
+          ctx.moveTo(-r + c, -r); ctx.lineTo(r - c, -r); ctx.quadraticCurveTo(r, -r, r, -r + c);
+          ctx.lineTo(r, r - c); ctx.quadraticCurveTo(r, r, r - c, r);
+          ctx.lineTo(-r + c, r); ctx.quadraticCurveTo(-r, r, -r, r - c);
+          ctx.lineTo(-r, -r + c); ctx.quadraticCurveTo(-r, -r, -r + c, -r); ctx.closePath();
+        } else if (shape === "diamond") {
+          ctx.moveTo(0, -r); ctx.lineTo(r * 0.82, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.82, 0); ctx.closePath();
+        } else if (shape === "star") {
+          for (var i = 0; i < 10; i++) {
+            var rad = i % 2 === 0 ? r : r * 0.52, a = -Math.PI / 2 + i * Math.PI / 5;
+            var px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        } else if (shape === "heart") {
+          var s = r / 32;
+          ctx.moveTo(0, 26 * s);
+          ctx.bezierCurveTo(-34 * s, 6 * s, -30 * s, -18 * s, -15 * s, -20 * s);
+          ctx.bezierCurveTo(-6 * s, -21 * s, 0, -14 * s, 0, -8 * s);
+          ctx.bezierCurveTo(0, -14 * s, 6 * s, -21 * s, 15 * s, -20 * s);
+          ctx.bezierCurveTo(30 * s, -18 * s, 34 * s, 6 * s, 0, 26 * s);
+          ctx.closePath();
+        } else {
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+        }
+      }
+      function drawTarget(t, now) {
+        var age = now - t.born;
+        var a = Math.min(1, t.scale);
+        ctx.save();
+        ctx.translate(t.x, t.y + Math.sin(now * 0.003 + t.wob) * 3);
+        ctx.scale(a, a);
+        if (t.dead) {
+          var da = Math.max(0, 1 - (now - t.deadAt) / 180);
+          ctx.globalAlpha = da;
+          ctx.scale(1 + (1 - da) * 0.5, 1 + (1 - da) * 0.5);
+        }
+        var r = t.r;
+        // pole + shadow
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath(); ctx.ellipse(0, r + 14, r * 0.8, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#3a2e1c";
+        ctx.fillRect(-3, r * 0.4, 6, r + 12);
+
+        var shape = S.selectedShape;
+        if (t.type === "decoy") {
+          traceShape(shape, r);
+          ctx.fillStyle = "#b91c1c"; ctx.fill();
+          ctx.lineWidth = r * 0.12; ctx.strokeStyle = "#f8fafc"; ctx.stroke();
+          ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = r * 0.16;
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.42, -r * 0.42); ctx.lineTo(r * 0.42, r * 0.42);
+          ctx.moveTo(r * 0.42, -r * 0.42); ctx.lineTo(-r * 0.42, r * 0.42);
+          ctx.stroke();
+        } else {
+          var rings = t.type === "gold"
+            ? ["#b8860b", "#ffd23e", "#fff3b0", "#ffd23e", "#eab308"]
+            : curSkin().rings;
+          for (var i = 4; i >= 0; i--) {
+            traceShape(shape, (r * (i + 1)) / 5);
+            ctx.fillStyle = rings[i];
+            ctx.fill();
+          }
+          traceShape(shape, r * 0.14);
+          ctx.fillStyle = t.type === "gold" ? "#92400e" : rings[0]; ctx.fill();
+          if (t.type === "gold") {
+            ctx.font = "900 " + Math.round(r * 0.55) + "px Cairo, sans-serif";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillStyle = "#92400e";
+            ctx.fillText("★", 0, -r * 0.55);
+          }
+        }
+        // lifetime ring
+        var remain = 1 - age / t.life;
+        if (!t.dead && remain < 0.45) {
+          ctx.beginPath();
+          ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remain);
+          ctx.strokeStyle = "rgba(255,255,255,0.75)";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawCrosshair(now) {
+        if (!S.pointer.seen || S.mode !== "playing") return;
+        var x = S.pointer.x, y = S.pointer.y;
+        var pulsing = now < S.flashUntil;
+        ctx.save();
+        ctx.strokeStyle = pulsing ? "#ffd23e" : curSkin().cross;
+        ctx.lineWidth = 2.4;
+        var R = pulsing ? 13 : 17;
+        ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x - R - 8, y); ctx.lineTo(x - R + 4, y);
+        ctx.moveTo(x + R - 4, y); ctx.lineTo(x + R + 8, y);
+        ctx.moveTo(x, y - R - 8); ctx.lineTo(x, y - R + 4);
+        ctx.moveTo(x, y + R - 4); ctx.lineTo(x, y + R + 8);
+        ctx.stroke();
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        if (pulsing) {
+          ctx.save();
+          ctx.fillStyle = "rgba(255,210,62,0.85)";
+          ctx.beginPath(); ctx.arc(x, y, 26 + Math.random() * 8, 0, Math.PI * 2);
+          ctx.globalAlpha = 0.25;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // =================== Loop ===================
+      function loop(ts) {
+        requestAnimationFrame(loop);
+        var now = ts || performance.now();
+        if (!W) resize();
+
+        if (S.mode === "playing") {
+          var dt = S.lastTs ? Math.min(50, now - S.lastTs) : 16;
+          S.lastTs = now;
+          S.timeLeft -= dt / 1000;
+
+          if (S.reloading && now >= S.reloadEnd) {
+            S.reloading = false; S.ammo = getMaxAmmo(); updateHUD();
+          }
+
+          var m = MISSIONS[S.missionIdx];
+          var maxAlive = S.free ? 4 : m.maxAlive;
+          var spawnMs = S.free ? 800 : m.spawnMs;
+          S.spawnTimer -= dt;
+          var alive = S.targets.filter(function(t){ return !t.dead; }).length;
+          if (S.spawnTimer <= 0 && alive < maxAlive) {
+            spawnTarget(now);
+            S.spawnTimer = spawnMs * (0.6 + Math.random() * 0.7);
+          }
+
+          // move + expire
+          for (var i = S.targets.length - 1; i >= 0; i--) {
+            var t = S.targets[i];
+            t.scale = Math.min(1, t.scale + dt / 160);
+            if (!t.dead) {
+              t.x += (t.vx * dt) / 1000;
+              t.y += (t.vy * dt) / 1000;
+              if (t.x < t.r + 8 || t.x > W - t.r - 8) t.vx *= -1;
+              if (t.y < t.r + 8 || t.y > H - t.r - 20) t.vy *= -1;
+              t.x = Math.max(t.r + 6, Math.min(W - t.r - 6, t.x));
+              t.y = Math.max(t.r + 6, Math.min(H - t.r - 18, t.y));
+              if (now - t.born > t.life) {
+                if (t.type === "normal" || t.type === "gold") {
+                  if (S.combo >= 4) addFloat(t.x, t.y - t.r - 6, "هرب الهدف!", "#f5a524");
+                  S.combo = 0;
+                }
+                S.targets.splice(i, 1);
+                updateHUD();
+                continue;
+              }
+            } else if (now - t.deadAt > 200) {
+              S.targets.splice(i, 1);
+            }
+          }
+          if (S.timeLeft <= 0) {
+            S.timeLeft = 0;
+            updateHUD();
+            endMission(!S.free ? false : true);
+          } else {
+            updateHUD();
+          }
+        } else {
+          S.lastTs = 0;
+        }
+
+        // ---- draw ----
+        ctx.save();
+        if (S.shake > 0.3) {
+          ctx.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake);
+          S.shake *= 0.82;
+        }
+        drawBackground(now);
+        S.targets.forEach(function(t){ drawTarget(t, now); });
+
+        // particles
+        for (var j = S.particles.length - 1; j >= 0; j--) {
+          var p = S.particles[j], age = now - p.born;
+          if (age > 420) { S.particles.splice(j, 1); continue; }
+          var px = p.x + (p.vx * age) / 1000, py = p.y + (p.vy * age) / 1000 + age * age * 0.0004;
+          ctx.globalAlpha = 1 - age / 420;
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(px, py, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // floating texts
+        ctx.textAlign = "center";
+        for (var k = S.floats.length - 1; k >= 0; k--) {
+          var f = S.floats[k], fa = now - f.born;
+          if (fa > 950) { S.floats.splice(k, 1); continue; }
+          ctx.globalAlpha = fa < 700 ? 1 : 1 - (fa - 700) / 250;
+          ctx.font = "800 17px Cairo, sans-serif";
+          ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,0.55)";
+          var fy = f.y - fa * 0.045;
+          ctx.strokeText(f.text, f.x, fy);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x, fy);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        drawCrosshair(now);
+      }
+
+      // =================== Input ===================
+      function pointerPos(e) {
+        var r = canvas.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      canvas.addEventListener("pointermove", function(e) {
+        var p = pointerPos(e);
+        S.pointer.x = p.x; S.pointer.y = p.y; S.pointer.seen = true;
+      });
+      canvas.addEventListener("pointerdown", function(e) {
+        e.preventDefault();
+        var p = pointerPos(e);
+        S.pointer.x = p.x; S.pointer.y = p.y; S.pointer.seen = true;
+        shoot(p.x, p.y);
+      });
+      canvas.addEventListener("pointerleave", function() { S.pointer.seen = false; });
+
+      document.addEventListener("keydown", function(e) {
+        if (e.key === "r" || e.key === "R" || e.key === "ق") startReload(performance.now());
+        if (e.key === " " && S.mode === "playing") { e.preventDefault(); pauseGame(); }
+        if (e.key === "Escape") {
+          if (S.mode === "playing") pauseGame();
+          else if (S.mode === "paused") resumeGame();
+        }
+      });
+
+      els.reloadBtn.addEventListener("click", function() { startReload(performance.now()); });
+      $("pauseBtn").addEventListener("click", function() {
+        if (S.mode === "playing") pauseGame();
+        else if (S.mode === "paused") resumeGame();
+      });
+      $("soundBtn").addEventListener("click", function() {
+        soundOn = !soundOn;
+        this.textContent = soundOn ? "🔊" : "🔇";
+        if (soundOn) ac();
+      });
+      $("startBtn").addEventListener("click", function() {
+        var idx = Math.min(S.unlocked - 1, MISSIONS.length - 1);
+        if (S.stars[idx]) idx = Math.min(idx + 1, MISSIONS.length - 1);
+        startMission(idx, false);
+      });
+      $("freeBtn").addEventListener("click", function() { startMission(0, true); });
+      $("nextBtn").addEventListener("click", function() { startMission(Math.min(S.missionIdx + 1, MISSIONS.length - 1), false); });
+      $("retryBtn").addEventListener("click", function() { startMission(S.missionIdx, S.free); });
+      $("menuBtn").addEventListener("click", toMenu);
+      $("resumeBtn").addEventListener("click", resumeGame);
+      $("quitBtn").addEventListener("click", toMenu);
+      $("shopBtnMenu").addEventListener("click", function() { openShop("menu"); });
+      $("shopBtnResult").addEventListener("click", function() { openShop("result"); });
+      $("shopCloseBtn").addEventListener("click", closeShop);
+      document.addEventListener("visibilitychange", function() {
+        if (document.hidden && S.mode === "playing") pauseGame();
+      });
+
+      // =================== Init ===================
+      resize();
+      buildMissionList();
+      buildAmmo();
+      updateCoinsUI();
+      updateHUD();
+      requestAnimationFrame(loop);
+      // idle targets behind the menu for life
+      setInterval(function() {
+        if (S.mode === "menu" && S.targets.length < 3) spawnTarget(performance.now());
+        if (S.mode === "menu") {
+          var now = performance.now();
+          S.targets.forEach(function(t){ t.born = now - 500; t.life = 1e9; t.vx *= 0.999; });
+        }
+      }, 1400);
+    </script>
+  </body>
+</html>
